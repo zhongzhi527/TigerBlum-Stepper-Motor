@@ -1,25 +1,14 @@
 #!/usr/bin/env python3
 """
-Magazine controller for a pick-and-place robot.
+Magazine controller for a pick-and-place robot (RPi.GPIO version).
 
-Behaviour
----------
-The magazine holds objects. Each time an object is removed, the tray rises by
-STEP_UP_MM (1 mm) so the next object is at the same pick height.
+Behaviour:
+  GREEN  (start) : move the tray UP by STEP_UP_MM (1 mm) once, each press.
+  RED    (stop)  : immediately halt any motion in progress.
+  YELLOW (reset) : stop and home the tray back to 0.
 
-Until the robot is wired in, this runs in TIMER mode: it rises 1 mm every
-CYCLE_SECONDS (3 s) to simulate the robot taking an object.
-
-Buttons
--------
-  GREEN  (start) : begin / resume cycling
-  YELLOW (reset) : stop cycling and return the tray to 0 (home)
-  RED    (stop)  : immediately halt motion and pause
-
-State machine: IDLE -> RUNNING <-> PAUSED, RESET returns to home then IDLE.
-
-Later, replace the timer trigger with a real signal from the robot (a GPIO
-input edge, a serial message, etc.) by calling controller.on_object_removed().
+Each GREEN press = one 1 mm step up. Later, replace the button trigger with a
+real robot signal by calling controller.step_up() on each pick.
 """
 
 import time
@@ -31,17 +20,11 @@ import config
 from stepper import Stepper
 
 
-class State:
-    IDLE = "IDLE"
-    RUNNING = "RUNNING"
-    PAUSED = "PAUSED"
-
-
 class Controller:
     def __init__(self):
         self.stepper = Stepper()
-        self.state = State.IDLE
         self._stop_flag = threading.Event()
+        self._moving = threading.Event()  # set while a move is in progress
 
         GPIO.setup(config.BTN_START, GPIO.IN, pull_up_down=GPIO.PUD_UP)
         GPIO.setup(config.BTN_RESET, GPIO.IN, pull_up_down=GPIO.PUD_UP)
@@ -49,55 +32,57 @@ class Controller:
 
         # Buttons are wired to GND, so pressed == falling edge.
         GPIO.add_event_detect(config.BTN_START, GPIO.FALLING,
-                              callback=self._on_start, bouncetime=250)
+                              callback=self._on_green, bouncetime=250)
         GPIO.add_event_detect(config.BTN_RESET, GPIO.FALLING,
                               callback=self._on_reset, bouncetime=250)
         GPIO.add_event_detect(config.BTN_STOP, GPIO.FALLING,
                               callback=self._on_stop, bouncetime=250)
 
-    # -- button callbacks ----------------------------------------------------
-    def _on_start(self, _ch):
-        if self.state in (State.IDLE, State.PAUSED):
-            print("[START] running")
-            self.state = State.RUNNING
+    # -- GREEN: one 1 mm step up per press -----------------------------------
+    def _on_green(self, _ch):
+        if self._moving.is_set():
+            print("[GREEN] ignored - still moving")
+            return
+        threading.Thread(target=self.step_up, daemon=True).start()
 
+    def step_up(self):
+        """Move the tray up by one step (STEP_UP_MM). One press = one step."""
+        if self._moving.is_set():
+            return
+        self._moving.set()
+        try:
+            moved = self.stepper.move_mm(config.STEP_UP_MM, up=True)
+            print(f"[GREEN] +{moved:.3f} mm -> height {self.stepper.position_mm:.3f} mm")
+        finally:
+            self._moving.clear()
+
+    # -- RED: stop now -------------------------------------------------------
     def _on_stop(self, _ch):
-        print("[STOP] halting")
-        self.state = State.PAUSED
-        self.stepper.cancel()  # interrupt any in-progress move
-
-    def _on_reset(self, _ch):
-        print("[RESET] homing to 0")
-        self.state = State.PAUSED
+        print("[RED] stop")
         self.stepper.cancel()
-        # Run the homing move off the callback thread.
+
+    # -- YELLOW: home to 0 ---------------------------------------------------
+    def _on_reset(self, _ch):
+        print("[YELLOW] homing to 0")
+        self.stepper.cancel()
         threading.Thread(target=self._home, daemon=True).start()
 
     def _home(self):
-        if self.stepper.position_mm > 0:
-            self.stepper.move_mm(self.stepper.position_mm, up=False)
-        self.stepper.position_mm = 0.0
-        self.state = State.IDLE
-        print("[RESET] done, position = 0.0 mm, state = IDLE")
+        self._moving.set()
+        try:
+            if self.stepper.position_mm > 0:
+                self.stepper.move_mm(self.stepper.position_mm, up=False)
+            self.stepper.position_mm = 0.0
+            print("[YELLOW] done, position = 0.0 mm")
+        finally:
+            self._moving.clear()
 
-    # -- the event that means "robot took an object" -------------------------
-    def on_object_removed(self):
-        """Call this each time an object leaves the magazine."""
-        if self.state != State.RUNNING:
-            return
-        moved = self.stepper.move_mm(config.STEP_UP_MM, up=True)
-        print(f"[MOVE] +{moved:.3f} mm -> height {self.stepper.position_mm:.3f} mm")
-
-    # -- demo loop -----------------------------------------------------------
-    def run_timer_demo(self):
-        print("Ready. GREEN=start  YELLOW=reset  RED=stop.  Ctrl-C to quit.")
-        last = time.time()
+    # -- main loop -----------------------------------------------------------
+    def run(self):
+        print("Ready. GREEN = +1 mm per press   RED = stop   YELLOW = home.  Ctrl-C to quit.")
         try:
             while not self._stop_flag.is_set():
-                if self.state == State.RUNNING and (time.time() - last) >= config.CYCLE_SECONDS:
-                    self.on_object_removed()
-                    last = time.time()
-                time.sleep(0.02)
+                time.sleep(0.05)
         except KeyboardInterrupt:
             print("\nExiting.")
         finally:
@@ -105,4 +90,4 @@ class Controller:
 
 
 if __name__ == "__main__":
-    Controller().run_timer_demo()
+    Controller().run()
