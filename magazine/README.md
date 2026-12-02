@@ -1,0 +1,137 @@
+# Pick-and-Place Magazine — Stepper Controller
+
+Raises a magazine tray 1 mm each time the robot removes an object, using a
+NEMA 11 linear stepper (`28H30H0604A2`, 1.8°, 0.8 A), a STEP/DIR MicrostepDriver,
+and a Raspberry Pi 4B. Three buttons: green=start, yellow=reset, red=stop.
+
+Until the robot is connected, it runs in **timer mode**: +1 mm every 3 s.
+
+---
+
+## 1. Hardware
+
+### Driver DIP switches (match the table printed on the driver)
+| Switch | Set to | Why |
+|--------|--------|-----|
+| S1 | OFF | microstep = 8 (1600 pulse/rev) |
+| S2 | ON  | " |
+| S3 | OFF | " |
+| S4 | ON  | current 0.5 A RMS (safe for a 0.8 A motor) |
+| S5 | ON  | " |
+| S6 | ON  | " |
+
+### Motor → driver (use the motor label colours)
+| Driver | Motor wire |
+|--------|-----------|
+| A+ | black |
+| A- | green |
+| B+ | red   |
+| B- | blue  |
+
+### Power → driver
+- `VCC` → bench PSU **+**, set to **24.0 V**
+- `GND` → bench PSU **−**
+- Current limit the PSU to ~**1.0 A**.
+- ⚠️ 24 V must NEVER touch the Pi. They share only GND.
+
+### Pi → driver signals (common-cathode / active-high)
+| Driver | Pi (BCM) | Pi physical pin |
+|--------|----------|-----------------|
+| PUL+ | GPIO18 | 12 |
+| DIR+ | GPIO23 | 16 |
+| ENA+ | GPIO24 | 18 |
+| PUL- / DIR- / ENA- | all → GND | 14 |
+
+If the motor does not move, switch to common-anode: tie PUL+/DIR+/ENA+ to
+**3.3 V (pin 1)**, move PUL-/DIR-/ENA- to the GPIOs, set `ACTIVE_HIGH = False`.
+
+### Buttons → Pi (each: one leg to GPIO, other leg to GND; internal pull-ups used)
+| Button | Pi (BCM) | Pi physical pin |
+|--------|----------|-----------------|
+| 🟢 start | GPIO5  | 29 |
+| 🟡 reset | GPIO6  | 31 |
+| 🔴 stop  | GPIO13 | 33 |
+Other leg of all three → any GND (e.g. pin 39).
+
+---
+
+## 2. Which set of files to run
+
+Two versions are included:
+
+| OS | Use these files | GPIO library |
+|----|-----------------|--------------|
+| Raspberry Pi OS | `calibrate.py`, `main.py`, `stepper.py` | `RPi.GPIO` |
+| **Ubuntu 24.04** (or either OS) | `calibrate_lgpio.py`, `main_lgpio.py`, `stepper_lgpio.py` | `lgpio` |
+
+The `*_lgpio.py` files work on BOTH Ubuntu and Raspberry Pi OS, so if unsure,
+use those. `config.py` is shared by both versions.
+
+## 3. Software setup on the Pi
+
+### Raspberry Pi OS
+```bash
+sudo apt update
+sudo apt install -y python3 python3-pip git python3-rpi.gpio
+```
+Run the plain files: `python3 calibrate.py`, then `python3 main.py`.
+
+### Ubuntu 24.04 (recommended library: lgpio)
+```bash
+sudo apt update
+sudo apt install -y python3 python3-pip git python3-lgpio gpiod
+# allow your user to access the GPIO without sudo:
+sudo usermod -aG dialout,gpio $USER   # log out/in after this (gpio group may not exist on Ubuntu; ignore the error if so)
+```
+If you still get a permission error, run the scripts with `sudo`:
+`sudo python3 calibrate_lgpio.py`. Note: if lgpio reports no such gpiochip,
+edit `gpiochip_open(0)` in `stepper_lgpio.py` (Pi 5 uses 4, Pi 4 uses 0).
+
+Run the lgpio files: `python3 calibrate_lgpio.py`, then `python3 main_lgpio.py`.
+
+---
+
+## 4. Bring-up order (do this once)
+
+1. **Set DIP switches** as in the table above (power off).
+2. Set the bench PSU to 24 V, limit ~1 A, then power the driver.
+3. Run the calibration tool:
+   ```bash
+   python3 calibrate.py
+   ```
+   - Press `1` — the motor should hold firmly (can't turn the shaft by hand).
+     If it doesn't hold, check A/B wiring and `ENABLE_INVERTED`.
+   - Press `2` — one full revolution. **Measure the slider travel with calipers.**
+     Put that number into `LEAD_MM` in `config.py`.
+   - Press `4` — should now move exactly 1 mm. Measure to confirm.
+   - If "up" goes the wrong way, flip `UP_IS_HIGH` in `config.py`.
+
+---
+
+## 5. Run it
+
+```bash
+python3 main.py          # Raspberry Pi OS
+python3 main_lgpio.py    # Ubuntu
+```
+
+- 🟢 **green** starts the 1-mm-every-3-s cycle
+- 🔴 **red** stops immediately (pauses)
+- 🟡 **yellow** stops and homes the tray back to 0
+
+---
+
+## 6. Connecting the real robot later
+
+Delete the timer in `main.run_timer_demo()` and instead call
+`controller.on_object_removed()` whenever the robot signals a pick. Options:
+- a GPIO input edge from the robot (add another `add_event_detect`)
+- a serial / TCP message from the robot controller
+Each call advances the tray by `STEP_UP_MM`.
+
+---
+
+## Key numbers
+- 200 full steps/rev × 8 microsteps = **1600 pulses/rev**
+- `pulses_per_mm = 1600 / LEAD_MM`
+- lead 1 mm → 1600 pulses/mm · lead 2 mm → 800 · lead 4 mm → 400
