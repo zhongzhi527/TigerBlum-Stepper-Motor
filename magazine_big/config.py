@@ -43,7 +43,7 @@ PULSES_PER_REV = STEPS_PER_REV * MICROSTEPS  # = 1600
 # <-- MEASURE THIS for the big motor's ball screw. Placeholder only!
 # Common FUYU FSL40 leads are 5mm or 10mm/rev. Run calibrate_lgpio.py,
 # press 2 (one revolution), measure the travel in mm, and put that here.
-LEAD_MM = 5.0
+LEAD_MM = 10.0           # measured: one revolution moved the slider 54mm -> 44mm = 10mm/rev
 
 # Derived: how many pulses to move 1 mm.
 PULSES_PER_MM = PULSES_PER_REV / LEAD_MM
