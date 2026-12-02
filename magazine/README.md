@@ -2,9 +2,11 @@
 
 Raises a magazine tray 1 mm each time the robot removes an object, using a
 NEMA 11 linear stepper (`28H30H0604A2`, 1.8°, 0.8 A), a STEP/DIR MicrostepDriver,
-and a Raspberry Pi 4B. Three buttons: green=start, yellow=reset, red=stop.
+and a Raspberry Pi 4B. Three buttons:
 
-Until the robot is connected, it runs in **timer mode**: +1 mm every 3 s.
+- 🟢 **green**  — move the tray UP 1 mm (one press = one 1 mm step)
+- 🔴 **red**    — stop any motion immediately
+- 🟡 **yellow** — home the tray back to 0
 
 ---
 
@@ -115,17 +117,18 @@ python3 main.py          # Raspberry Pi OS
 python3 main_lgpio.py    # Ubuntu
 ```
 
-- 🟢 **green** starts the 1-mm-every-3-s cycle
-- 🔴 **red** stops immediately (pauses)
-- 🟡 **yellow** stops and homes the tray back to 0
+- 🟢 **green** — one press moves the tray up 1 mm
+- 🔴 **red** — stops motion immediately
+- 🟡 **yellow** — homes the tray back to 0
 
 ---
 
 ## 6. Connecting the real robot later
 
-Delete the timer in `main.run_timer_demo()` and instead call
-`controller.on_object_removed()` whenever the robot signals a pick. Options:
-- a GPIO input edge from the robot (add another `add_event_detect`)
+Right now each GREEN button press calls `controller.step_up()` (one 1 mm step).
+To drive it from the robot instead, call `controller.step_up()` whenever the
+robot signals a pick. Options:
+- a GPIO input edge from the robot (add another button/edge handler)
 - a serial / TCP message from the robot controller
 Each call advances the tray by `STEP_UP_MM`.
 
