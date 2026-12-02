@@ -36,7 +36,7 @@ STEPS_PER_REV = 200      # 1.8 deg motor = 200 full steps/rev. Do not change.
 MICROSTEPS = 8           # driver DIP S1..S3 set to 1600 pulse/rev = 8 microsteps
 PULSES_PER_REV = STEPS_PER_REV * MICROSTEPS  # = 1600
 
-LEAD_MM = 2.0            # <-- MEASURE THIS. mm the slider travels per motor revolution.
+LEAD_MM = 6.0            # mm the slider travels per motor revolution (measured: 1mm cmd gave 3mm at LEAD_MM=2.0 -> 6.0)
 
 # Derived: how many pulses to move 1 mm.
 PULSES_PER_MM = PULSES_PER_REV / LEAD_MM
