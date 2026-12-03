@@ -128,7 +128,7 @@ python3 main_lgpio.py    # Ubuntu
 Instant keys (single key, no Enter):
 - **SPACE** — move the plate up 1 mm
 - **s** — stop immediately
-- **r** — home back to 0
+- **r** — home back to the home level (0 by default, or whatever `=N` set)
 - **q** — quit
 
 Typed commands (type the text, then Enter) — travel is limited to
@@ -141,7 +141,7 @@ set `MAX_TRAVEL_MM = 50` in `config.py` instead.
 | `25`  | go to 25 mm (e.g. 25 items × 1 mm) |
 | `102` | go to the top / max height |
 | any number 0..MAX_TRAVEL_MM | go to that exact height in mm |
-| `=10` | declare the CURRENT position to be 10 mm WITHOUT moving (use when the plate starts at a custom level) |
+| `=10` | set the CURRENT position to 10 mm WITHOUT moving, and make 10 mm the new home — after this, **r** returns to 10 mm instead of 0 (use when the base starts at a custom level) |
 
 The plate tracks its own height; typing an absolute number moves up or down as
 needed. Targets outside the range are clamped so the plate can't run off the

@@ -9,14 +9,16 @@ MIN_TRAVEL_MM..MAX_TRAVEL_MM (0..50 mm) so the plate can never crash the guides.
 INSTANT KEYS (single key, no Enter):
   SPACE : move the plate UP 1 mm (one press = one step)
   s     : stop any motion immediately
-  r     : reset / home the plate back to 0
+  r     : home the plate back to the home level (0 by default, or whatever =x set)
   q     : quit
 
 TYPED COMMANDS (type the text, then press Enter):
   <any number 0..50>  go to that height in mm. 0 = base/home, 50 = max.
                       e.g. 25 (25 items), 7, 13, 50 ... any value in range.
-  =10                 declare the CURRENT position to be 10 mm, without moving
-                      (use this when the plate starts at a custom level)
+  =10                 declare the CURRENT position to be 10 mm, without moving,
+                      AND make 10 mm the new home. After this, 'r' returns to
+                      10 mm instead of 0. (Use when the base starts at a custom
+                      level.)
 
 Typed commands begin with a digit or '='. The instant keys (SPACE/s/r/q) only
 fire when you are NOT mid-typing. Digits you type are echoed; Backspace works.
@@ -43,6 +45,7 @@ class Controller:
     def __init__(self):
         self.stepper = Stepper()
         self._moving = threading.Event()  # set while a move is in progress
+        self.home_mm = 0.0  # where 'r' returns to; changed by '=x'
 
     # -- SPACE: one 1 mm step up ---------------------------------------------
     def step_up(self):
@@ -75,25 +78,27 @@ class Controller:
 
         threading.Thread(target=run, daemon=True).start()
 
-    # -- set current position (no motion) ------------------------------------
+    # -- =x: set current position AND the home level (no motion) -------------
     def set_position(self, mm):
         if self._moving.is_set():
             print("[set] ignored - still moving")
             return
         mm = clamp(mm)
         self.stepper.position_mm = mm
-        print(f"[set] current position is now {mm:.3f} mm (no movement)")
+        self.home_mm = mm  # 'r' will now return here instead of 0
+        print(f"[set] current position = {mm:.3f} mm; home (r) = {mm:.3f} mm "
+              f"(no movement)")
 
     # -- s: stop now ---------------------------------------------------------
     def stop(self):
         print("[s] stop")
         self.stepper.cancel()
 
-    # -- r: home to 0 --------------------------------------------------------
+    # -- r: home to the set home level (0 by default, or whatever =x set) ----
     def reset(self):
-        print("[r] homing to 0")
+        print(f"[r] homing to {self.home_mm:.3f} mm")
         self.stepper.cancel()
-        self.goto(0.0, label="r")
+        self.goto(self.home_mm, label="r")
 
 
 def read_key():
@@ -133,7 +138,7 @@ def main():
     print("  SPACE=+1mm   s=stop   r=home   q=quit")
     print("  type a number + Enter to go to that height (0..%.0f mm)"
           % config.MAX_TRAVEL_MM)
-    print("  =N to define the current height (no movement).")
+    print("  =N to set current height AND home level (r returns here).")
     buf = ""  # characters of a typed command in progress
     try:
         while True:
