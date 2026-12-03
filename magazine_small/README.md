@@ -114,7 +114,7 @@ Run the lgpio files: `python3 calibrate_lgpio.py`, then `python3 main_lgpio.py`.
 
 **Keyboard control (recommended):**
 ```bash
-python3 main_keyboard.py   # SPACE=+1mm, s=stop, r=home, q=quit, plus typed commands
+python3 main_keyboard.py   # SPACE=+1mm, s=stop, H=home, r=reset, q=quit, plus typed commands
 ```
 
 Button versions (physical buttons instead of keyboard):
@@ -128,24 +128,28 @@ python3 main_lgpio.py    # Ubuntu
 Instant keys (single key, no Enter):
 - **SPACE** — move the plate up 1 mm
 - **s** — stop immediately
-- **r** — home back to the home level (0 by default, or whatever `=N` set)
+- **H** — HOME: go to the saved base level (set with `=N`). The base level is
+  remembered across restarts (stored in `base_level.txt`).
+- **r** — RESET: go to 0 **and** clear all settings (base level back to 0).
 - **q** — quit
 
 Typed commands (type the text, then Enter) — travel is limited to
-0..`MAX_TRAVEL_MM`. The measured mechanical stroke is ~102 mm, so
-`MAX_TRAVEL_MM = 102`. If the plate must stay inside the 50 mm side guides,
-set `MAX_TRAVEL_MM = 50` in `config.py` instead.
+0..`MAX_TRAVEL_MM` (**50 mm**, the height of the side guides). The motor's
+mechanical stroke is ~102 mm, so this could be raised toward 102 later if the
+design ever needs more travel — change `MAX_TRAVEL_MM` in `config.py`.
 | Type | Does |
 |------|------|
-| `0`   | go to the base / home (bottom) |
-| `25`  | go to 25 mm (e.g. 25 items × 1 mm) |
-| `102` | go to the top / max height |
-| any number 0..MAX_TRAVEL_MM | go to that exact height in mm |
-| `=10` | set the CURRENT position to 10 mm WITHOUT moving, and make 10 mm the new home — after this, **r** returns to 10 mm instead of 0 (use when the base starts at a custom level) |
+| `0`  | go to the bottom |
+| `25` | go to 25 mm (e.g. 25 items × 1 mm) |
+| `50` | go to the top / max height |
+| any number 0..50 | go to that exact height in mm |
+| `=10`| set & SAVE the base level to 10 mm (declares current position as 10 mm, no movement). `H` then returns here, and it is remembered after a restart. |
 
 The plate tracks its own height; typing an absolute number moves up or down as
-needed. Targets outside the range are clamped so the plate can't run off the
-ends of the screw (or above the guides, if you keep the limit at 50).
+needed. Targets outside 0..50 mm are clamped so the plate stays within the guides.
+
+**H vs r:** `H` goes to your saved base level (your custom zero). `r` is a full
+reset — it drives to 0 and erases the saved base so the next `H` goes to 0 again.
 
 ---
 

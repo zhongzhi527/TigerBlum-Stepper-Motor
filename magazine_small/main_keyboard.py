@@ -9,24 +9,26 @@ MIN_TRAVEL_MM..MAX_TRAVEL_MM (0..50 mm) so the plate can never crash the guides.
 INSTANT KEYS (single key, no Enter):
   SPACE : move the plate UP 1 mm (one press = one step)
   s     : stop any motion immediately
-  r     : home the plate back to the home level (0 by default, or whatever =x set)
+  H     : HOME - go to the saved base level (set with '=N'). The base level is
+          remembered across restarts (saved to base_level.txt).
+  r     : RESET - go to 0 AND clear all settings (base level back to 0).
   q     : quit
 
 TYPED COMMANDS (type the text, then press Enter):
-  <any number 0..50>  go to that height in mm. 0 = base/home, 50 = max.
+  <any number 0..50>  go to that height in mm. 0 = bottom, 50 = max.
                       e.g. 25 (25 items), 7, 13, 50 ... any value in range.
-  =10                 declare the CURRENT position to be 10 mm, without moving,
-                      AND make 10 mm the new home. After this, 'r' returns to
-                      10 mm instead of 0. (Use when the base starts at a custom
-                      level.)
+  =10                 set the base level to 10 mm: declares the CURRENT position
+                      as 10 mm (no movement) and saves it. 'H' then goes to 10;
+                      this base is remembered after a restart.
 
-Typed commands begin with a digit or '='. The instant keys (SPACE/s/r/q) only
-fire when you are NOT mid-typing. Digits you type are echoed; Backspace works.
+Typed commands begin with a digit or '='. The instant keys only fire when you
+are NOT mid-typing. Digits you type are echoed; Backspace works.
 
 Requires: sudo apt install -y python3-lgpio
 Run:      python3 main_keyboard.py    (or: sudo python3 main_keyboard.py)
 """
 
+import os
 import sys
 import termios
 import tty
@@ -35,17 +37,50 @@ import threading
 import config
 from stepper_lgpio import Stepper
 
+# File that remembers the base level between runs. Lives next to this script.
+BASE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         "base_level.txt")
+
 
 def clamp(mm):
     """Keep a target height inside the allowed travel window."""
     return max(config.MIN_TRAVEL_MM, min(config.MAX_TRAVEL_MM, mm))
 
 
+def load_base():
+    """Read the saved base level from disk, or 0.0 if none/invalid."""
+    try:
+        with open(BASE_FILE) as f:
+            return clamp(float(f.read().strip()))
+    except (OSError, ValueError):
+        return 0.0
+
+
+def save_base(mm):
+    """Persist the base level to disk."""
+    try:
+        with open(BASE_FILE, "w") as f:
+            f.write(f"{mm:.3f}\n")
+    except OSError as e:
+        print(f"[warn] could not save base level: {e}")
+
+
+def clear_base():
+    """Remove the saved base level file (reset to default 0)."""
+    try:
+        os.remove(BASE_FILE)
+    except OSError:
+        pass
+
+
 class Controller:
     def __init__(self):
         self.stepper = Stepper()
         self._moving = threading.Event()  # set while a move is in progress
-        self.home_mm = 0.0  # where 'r' returns to; changed by '=x'
+        # base level persists across restarts; 'H' goes here
+        self.home_mm = load_base()
+        if self.home_mm:
+            print(f"[info] loaded saved base level = {self.home_mm:.3f} mm")
 
     # -- SPACE: one 1 mm step up ---------------------------------------------
     def step_up(self):
@@ -78,27 +113,36 @@ class Controller:
 
         threading.Thread(target=run, daemon=True).start()
 
-    # -- =x: set current position AND the home level (no motion) -------------
-    def set_position(self, mm):
+    # -- =x: set the base level (no motion), saved across restarts -----------
+    def set_base(self, mm):
         if self._moving.is_set():
-            print("[set] ignored - still moving")
+            print("[=] ignored - still moving")
             return
         mm = clamp(mm)
         self.stepper.position_mm = mm
-        self.home_mm = mm  # 'r' will now return here instead of 0
-        print(f"[set] current position = {mm:.3f} mm; home (r) = {mm:.3f} mm "
-              f"(no movement)")
+        self.home_mm = mm
+        save_base(mm)
+        print(f"[=] base level set to {mm:.3f} mm and saved. "
+              f"H will return here (no movement).")
 
     # -- s: stop now ---------------------------------------------------------
     def stop(self):
         print("[s] stop")
         self.stepper.cancel()
 
-    # -- r: home to the set home level (0 by default, or whatever =x set) ----
-    def reset(self):
-        print(f"[r] homing to {self.home_mm:.3f} mm")
+    # -- H: go to the saved base level ---------------------------------------
+    def home(self):
+        print(f"[H] going to base level {self.home_mm:.3f} mm")
         self.stepper.cancel()
-        self.goto(self.home_mm, label="r")
+        self.goto(self.home_mm, label="H")
+
+    # -- r: reset to 0 AND clear all settings --------------------------------
+    def reset(self):
+        print("[r] RESET - going to 0 and clearing saved base level")
+        self.stepper.cancel()
+        self.home_mm = 0.0
+        clear_base()
+        self.goto(0.0, label="r")
 
 
 def read_key():
@@ -120,9 +164,8 @@ def run_typed_command(c, text):
         return
     try:
         if text[0] == "=":
-            c.set_position(float(text[1:].strip()))
+            c.set_base(float(text[1:].strip()))
         elif text[0] in "+-":
-            # relative jog was removed; only absolute heights are accepted
             print(f"[?] '{text}' looks like a jog. Type an absolute height "
                   f"0..{config.MAX_TRAVEL_MM:.0f} instead (e.g. 25).")
         else:
@@ -135,10 +178,10 @@ def run_typed_command(c, text):
 def main():
     c = Controller()
     print("Ready.")
-    print("  SPACE=+1mm   s=stop   r=home   q=quit")
+    print("  SPACE=+1mm   s=stop   H=home(base)   r=reset(0, clears base)   q=quit")
     print("  type a number + Enter to go to that height (0..%.0f mm)"
           % config.MAX_TRAVEL_MM)
-    print("  =N to set current height AND home level (r returns here).")
+    print("  =N to set & save the base level (H returns here, kept after restart).")
     buf = ""  # characters of a typed command in progress
     try:
         while True:
@@ -150,6 +193,9 @@ def main():
                 continue
             if not buf and key in ("s", "S"):
                 c.stop()
+                continue
+            if not buf and key in ("h", "H"):
+                c.home()
                 continue
             if not buf and key in ("r", "R"):
                 c.reset()
