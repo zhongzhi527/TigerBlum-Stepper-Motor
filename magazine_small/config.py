@@ -55,6 +55,9 @@ STEP_UP_MM = 1.0         # how far SPACE moves each press
 # Travel limits (mm). The plate must stay between these. Protects the guides:
 # the moving plate cannot be driven above the 50 mm support height or below 0.
 MIN_TRAVEL_MM = 0.0
-MAX_TRAVEL_MM = 50.0     # height of the side supports/guides
+MAX_TRAVEL_MM = 50.0     # height of the 50mm side guides (the plate stays within
+                         # them). The motor's mechanical stroke is ~102mm, so
+                         # this can be raised toward 102 later if the design
+                         # ever needs more travel.
 
 CYCLE_SECONDS = 3.0      # (unused in keyboard mode)
