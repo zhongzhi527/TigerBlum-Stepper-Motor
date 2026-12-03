@@ -15,11 +15,13 @@ INSTANT KEYS (single key, no Enter):
   q     : quit
 
 TYPED COMMANDS (type the text, then press Enter):
-  <any number 0..50>  go to that height in mm. 0 = bottom, 50 = max.
-                      e.g. 25 (25 items), 7, 13, 50 ... any value in range.
-  =10                 set the base level to 10 mm: declares the CURRENT position
-                      as 10 mm (no movement) and saves it. 'H' then goes to 10;
-                      this base is remembered after a restart.
+  <a number>  go to that height measured FROM the base level (mm).
+              With base = 0, the range is 0..50. If you set base = 10 with '=10',
+              only 40 mm of guide space is left, so the range becomes 0..40 and
+              typing 50 is rejected. (25 items = type 25.)
+  =10         set the base level to 10 mm: declares the CURRENT position as
+              10 mm (no movement) and saves it. 'H' then goes to the base; it is
+              remembered after a restart. Typed heights are then counted from 10.
 
 Typed commands begin with a digit or '='. The instant keys only fire when you
 are NOT mid-typing. Digits you type are echoed; Backspace works.
@@ -82,32 +84,46 @@ class Controller:
         if self.home_mm:
             print(f"[info] loaded saved base level = {self.home_mm:.3f} mm")
 
-    # -- SPACE: one 1 mm step up ---------------------------------------------
-    def step_up(self):
-        self.goto(self.stepper.position_mm + config.STEP_UP_MM, label="SPACE")
+    def travel_above_base(self):
+        """How far the plate may still rise above the base (mm)."""
+        return config.MAX_TRAVEL_MM - self.home_mm
 
-    # -- go to an absolute height (used by typed numbers too) ----------------
-    def goto(self, target_mm, label="GOTO"):
+    # -- SPACE: one 1 mm step up (capped at the top) -------------------------
+    def step_up(self):
+        # current height counted from the base
+        rel_now = self.stepper.position_mm - self.home_mm
+        self.goto_relative(rel_now + config.STEP_UP_MM, label="SPACE")
+
+    # -- typed number: a height measured FROM the base level -----------------
+    def goto_relative(self, rel_mm, label="GOTO"):
+        """rel_mm is measured from the base. e.g. base=10, rel=25 -> 35 mm."""
+        top = self.travel_above_base()
+        if rel_mm < -1e-6 or rel_mm > top + 1e-6:
+            print(f"[{label}] {rel_mm:.1f} is out of range. With the base at "
+                  f"{self.home_mm:.0f} mm you can go 0..{top:.0f} mm above it "
+                  f"(guides are {config.MAX_TRAVEL_MM:.0f} mm).")
+            return
+        self._goto_absolute(self.home_mm + rel_mm, rel_mm, label)
+
+    # -- internal: move to an absolute machine height ------------------------
+    def _goto_absolute(self, abs_mm, rel_mm, label):
         if self._moving.is_set():
             print(f"[{label}] ignored - still moving")
             return
-        target = clamp(target_mm)
-        if target != target_mm:
-            print(f"[{label}] {target_mm:.1f} mm is out of range "
-                  f"({config.MIN_TRAVEL_MM:.0f}..{config.MAX_TRAVEL_MM:.0f}); "
-                  f"clamped to {target:.1f} mm")
+        target = clamp(abs_mm)  # physical safety clamp (0..MAX)
         delta = target - self.stepper.position_mm
         if abs(delta) < 1e-6:
-            print(f"[{label}] already at {target:.3f} mm")
+            print(f"[{label}] already at {rel_mm:.1f} mm above base "
+                  f"({target:.1f} mm absolute)")
             return
         self._moving.set()
 
         def run():
             try:
                 self.stepper.move_mm(abs(delta), up=(delta > 0))
-                # snap tracked position to the commanded target (avoids drift)
-                self.stepper.position_mm = target
-                print(f"[{label}] -> {self.stepper.position_mm:.3f} mm")
+                self.stepper.position_mm = target  # snap to target, avoid drift
+                print(f"[{label}] -> {rel_mm:.1f} mm above base "
+                      f"({target:.1f} mm absolute)")
             finally:
                 self._moving.clear()
 
@@ -122,19 +138,20 @@ class Controller:
         self.stepper.position_mm = mm
         self.home_mm = mm
         save_base(mm)
+        top = self.travel_above_base()
         print(f"[=] base level set to {mm:.3f} mm and saved. "
-              f"H will return here (no movement).")
+              f"You can now type 0..{top:.0f} mm above it. (no movement)")
 
     # -- s: stop now ---------------------------------------------------------
     def stop(self):
         print("[s] stop")
         self.stepper.cancel()
 
-    # -- H: go to the saved base level ---------------------------------------
+    # -- H: go to the saved base level (height 0 above base) -----------------
     def home(self):
         print(f"[H] going to base level {self.home_mm:.3f} mm")
         self.stepper.cancel()
-        self.goto(self.home_mm, label="H")
+        self._goto_absolute(self.home_mm, 0.0, label="H")
 
     # -- r: reset to 0 AND clear all settings --------------------------------
     def reset(self):
@@ -142,7 +159,7 @@ class Controller:
         self.stepper.cancel()
         self.home_mm = 0.0
         clear_base()
-        self.goto(0.0, label="r")
+        self._goto_absolute(0.0, 0.0, label="r")
 
 
 def read_key():
@@ -166,10 +183,10 @@ def run_typed_command(c, text):
         if text[0] == "=":
             c.set_base(float(text[1:].strip()))
         elif text[0] in "+-":
-            print(f"[?] '{text}' looks like a jog. Type an absolute height "
-                  f"0..{config.MAX_TRAVEL_MM:.0f} instead (e.g. 25).")
+            print(f"[?] '{text}' looks like a jog. Type a height measured from "
+                  f"the base (e.g. 25) instead.")
         else:
-            c.goto(float(text))
+            c.goto_relative(float(text))
     except ValueError:
         print(f"[?] don't understand '{text}'. "
               f"Type a number 0..{config.MAX_TRAVEL_MM:.0f} (e.g. 25) or =10.")
@@ -179,9 +196,10 @@ def main():
     c = Controller()
     print("Ready.")
     print("  SPACE=+1mm   s=stop   H=home(base)   r=reset(0, clears base)   q=quit")
-    print("  type a number + Enter to go to that height (0..%.0f mm)"
+    print("  type a number + Enter = height ABOVE the base (0..%.0f mm at base 0)"
           % config.MAX_TRAVEL_MM)
-    print("  =N to set & save the base level (H returns here, kept after restart).")
+    print("  =N to set & save the base level (then the typed range is 0..%.0f-N)."
+          % config.MAX_TRAVEL_MM)
     buf = ""  # characters of a typed command in progress
     try:
         while True:

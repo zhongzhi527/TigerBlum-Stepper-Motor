@@ -133,20 +133,25 @@ Instant keys (single key, no Enter):
 - **r** — RESET: go to 0 **and** clear all settings (base level back to 0).
 - **q** — quit
 
-Typed commands (type the text, then Enter) — travel is limited to
-0..`MAX_TRAVEL_MM` (**50 mm**, the height of the side guides). The motor's
-mechanical stroke is ~102 mm, so this could be raised toward 102 later if the
-design ever needs more travel — change `MAX_TRAVEL_MM` in `config.py`.
-| Type | Does |
-|------|------|
-| `0`  | go to the bottom |
-| `25` | go to 25 mm (e.g. 25 items × 1 mm) |
-| `50` | go to the top / max height |
-| any number 0..50 | go to that exact height in mm |
-| `=10`| set & SAVE the base level to 10 mm (declares current position as 10 mm, no movement). `H` then returns here, and it is remembered after a restart. |
+Typed numbers are a height measured **from the base level**, not from the
+machine's true 0. The guides are `MAX_TRAVEL_MM` = **50 mm** tall, so the usable
+range shrinks as the base rises:
 
-The plate tracks its own height; typing an absolute number moves up or down as
-needed. Targets outside 0..50 mm are clamped so the plate stays within the guides.
+- base = 0 → you can type **0..50**
+- base = `=10` → only 40 mm of guides remain, so you can type **0..40**; typing
+  `50` is **rejected** (it would lift the plate 10 mm above the guides)
+- in general the range is **0 .. (50 − base)**
+
+| Type | Does (with base = 0) |
+|------|------|
+| `0`  | go to the base |
+| `25` | go to 25 mm above the base (e.g. 25 items × 1 mm) |
+| `50` | go to the top of the guides |
+| any number 0..(50−base) | go to that height above the base |
+| `=10`| set & SAVE the base level to 10 mm (declares current position as 10 mm, no movement). Typed heights are then counted from 10, and the range becomes 0..40. Remembered after a restart. |
+
+The motor's mechanical stroke is ~102 mm; `MAX_TRAVEL_MM` can be raised in
+`config.py` if the design ever needs more than the 50 mm guides allow.
 
 **H vs r:** `H` goes to your saved base level (your custom zero). `r` is a full
 reset — it drives to 0 and erases the saved base so the next `H` goes to 0 again.
