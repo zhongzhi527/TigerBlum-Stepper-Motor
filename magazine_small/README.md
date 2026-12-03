@@ -135,11 +135,10 @@ Typed commands (type the text, then Enter) — travel is limited to
 0..`MAX_TRAVEL_MM` (50 mm, the height of the side guides):
 | Type | Does |
 |------|------|
-| `25` | go to 25 mm absolute (e.g. 25 items × 1 mm). Any number 0..50. |
-| `50` | go to the top (50 items) |
-| `0`  | go to the bottom |
-| `+5` | jog up 5 mm from the current height |
-| `-3` | jog down 3 mm |
+| `0`  | go to the base / home (bottom) |
+| `25` | go to 25 mm (e.g. 25 items × 1 mm) |
+| `50` | go to the top / max height |
+| any number 0..50 | go to that exact height in mm |
 | `=10`| declare the CURRENT position to be 10 mm WITHOUT moving (use when the plate starts at a custom level) |
 
 The plate tracks its own height; typing an absolute number moves up or down as

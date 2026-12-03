@@ -13,15 +13,13 @@ INSTANT KEYS (single key, no Enter):
   q     : quit
 
 TYPED COMMANDS (type the text, then press Enter):
-  25        go to 25 mm (absolute height). Any number 0..50.
-  +5        jog up 5 mm from where it is now
-  -3        jog down 3 mm
-  =10       declare the CURRENT position to be 10 mm, without moving
-            (use this when the plate starts at a custom level)
+  <any number 0..50>  go to that height in mm. 0 = base/home, 50 = max.
+                      e.g. 25 (25 items), 7, 13, 50 ... any value in range.
+  =10                 declare the CURRENT position to be 10 mm, without moving
+                      (use this when the plate starts at a custom level)
 
-Typed commands begin with a digit, '+', '-', or '='. The instant keys
-(SPACE/s/r/q) only fire when you are NOT mid-typing, so 's' = stop, not "set".
-Digits you type are echoed; Backspace works.
+Typed commands begin with a digit or '='. The instant keys (SPACE/s/r/q) only
+fire when you are NOT mid-typing. Digits you type are echoed; Backspace works.
 
 Requires: sudo apt install -y python3-lgpio
 Run:      python3 main_keyboard.py    (or: sudo python3 main_keyboard.py)
@@ -77,10 +75,6 @@ class Controller:
 
         threading.Thread(target=run, daemon=True).start()
 
-    # -- jog relative --------------------------------------------------------
-    def jog(self, delta_mm):
-        self.goto(self.stepper.position_mm + delta_mm, label="JOG")
-
     # -- set current position (no motion) ------------------------------------
     def set_position(self, mm):
         if self._moving.is_set():
@@ -123,12 +117,14 @@ def run_typed_command(c, text):
         if text[0] == "=":
             c.set_position(float(text[1:].strip()))
         elif text[0] in "+-":
-            c.jog(float(text))
+            # relative jog was removed; only absolute heights are accepted
+            print(f"[?] '{text}' looks like a jog. Type an absolute height "
+                  f"0..{config.MAX_TRAVEL_MM:.0f} instead (e.g. 25).")
         else:
             c.goto(float(text))
     except ValueError:
         print(f"[?] don't understand '{text}'. "
-              f"Type a number (e.g. 25), +5, -3, or =10.")
+              f"Type a number 0..{config.MAX_TRAVEL_MM:.0f} (e.g. 25) or =10.")
 
 
 def main():
@@ -137,7 +133,7 @@ def main():
     print("  SPACE=+1mm   s=stop   r=home   q=quit")
     print("  type a number + Enter to go to that height (0..%.0f mm)"
           % config.MAX_TRAVEL_MM)
-    print("  +N / -N to jog,  =N to define current height.")
+    print("  =N to define the current height (no movement).")
     buf = ""  # characters of a typed command in progress
     try:
         while True:
@@ -171,7 +167,7 @@ def main():
                     buf = buf[:-1]
                     sys.stdout.write("\b \b")
                     sys.stdout.flush()
-            elif not buf and key not in "0123456789+-=.":
+            elif not buf and key not in "0123456789=.":
                 # a stray key that is neither an instant control nor the start
                 # of a number -> ignore it, don't start a command buffer
                 pass
