@@ -112,14 +112,38 @@ Run the lgpio files: `python3 calibrate_lgpio.py`, then `python3 main_lgpio.py`.
 
 ## 5. Run it
 
+**Keyboard control (recommended):**
+```bash
+python3 main_keyboard.py   # SPACE=+1mm, s=stop, r=home, q=quit, plus typed commands
+```
+
+Button versions (physical buttons instead of keyboard):
 ```bash
 python3 main.py          # Raspberry Pi OS
 python3 main_lgpio.py    # Ubuntu
 ```
 
-- 🟢 **green** — one press moves the tray up 1 mm
-- 🔴 **red** — stops motion immediately
-- 🟡 **yellow** — homes the tray back to 0
+### Controls (keyboard version)
+
+Instant keys (single key, no Enter):
+- **SPACE** — move the plate up 1 mm
+- **s** — stop immediately
+- **r** — home back to 0
+- **q** — quit
+
+Typed commands (type the text, then Enter) — travel is limited to
+0..`MAX_TRAVEL_MM` (50 mm, the height of the side guides):
+| Type | Does |
+|------|------|
+| `25` | go to 25 mm absolute (e.g. 25 items × 1 mm). Any number 0..50. |
+| `50` | go to the top (50 items) |
+| `0`  | go to the bottom |
+| `+5` | jog up 5 mm from the current height |
+| `-3` | jog down 3 mm |
+| `=10`| declare the CURRENT position to be 10 mm WITHOUT moving (use when the plate starts at a custom level) |
+
+The plate tracks its own height; typing an absolute number moves up or down as
+needed. Targets outside 0..50 mm are clamped so the plate can't crash the guides.
 
 ---
 

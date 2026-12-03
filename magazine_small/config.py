@@ -50,5 +50,11 @@ UP_IS_HIGH = True
 STEP_DELAY = 0.0006      # seconds for each half of the pulse (controls speed).
                          # Smaller = faster. Too small = missed steps/stall.
 
-STEP_UP_MM = 1.0         # how far to move each cycle
-CYCLE_SECONDS = 3.0      # for standalone demo: move up this often (seconds)
+STEP_UP_MM = 1.0         # how far SPACE moves each press
+
+# Travel limits (mm). The plate must stay between these. Protects the guides:
+# the moving plate cannot be driven above the 50 mm support height or below 0.
+MIN_TRAVEL_MM = 0.0
+MAX_TRAVEL_MM = 50.0     # height of the side supports/guides
+
+CYCLE_SECONDS = 3.0      # (unused in keyboard mode)
