@@ -132,17 +132,20 @@ Instant keys (single key, no Enter):
 - **q** — quit
 
 Typed commands (type the text, then Enter) — travel is limited to
-0..`MAX_TRAVEL_MM` (50 mm, the height of the side guides):
+0..`MAX_TRAVEL_MM`. The measured mechanical stroke is ~102 mm, so
+`MAX_TRAVEL_MM = 102`. If the plate must stay inside the 50 mm side guides,
+set `MAX_TRAVEL_MM = 50` in `config.py` instead.
 | Type | Does |
 |------|------|
-| `0`  | go to the base / home (bottom) |
-| `25` | go to 25 mm (e.g. 25 items × 1 mm) |
-| `50` | go to the top / max height |
-| any number 0..50 | go to that exact height in mm |
-| `=10`| declare the CURRENT position to be 10 mm WITHOUT moving (use when the plate starts at a custom level) |
+| `0`   | go to the base / home (bottom) |
+| `25`  | go to 25 mm (e.g. 25 items × 1 mm) |
+| `102` | go to the top / max height |
+| any number 0..MAX_TRAVEL_MM | go to that exact height in mm |
+| `=10` | declare the CURRENT position to be 10 mm WITHOUT moving (use when the plate starts at a custom level) |
 
 The plate tracks its own height; typing an absolute number moves up or down as
-needed. Targets outside 0..50 mm are clamped so the plate can't crash the guides.
+needed. Targets outside the range are clamped so the plate can't run off the
+ends of the screw (or above the guides, if you keep the limit at 50).
 
 ---
 
