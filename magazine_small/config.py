@@ -47,8 +47,11 @@ UP_IS_HIGH = True
 # ---------------------------------------------------------------------------
 # Timing
 # ---------------------------------------------------------------------------
-STEP_DELAY = 0.0006      # seconds for each half of the pulse (controls speed).
+STEP_DELAY = 0.0003      # seconds for each half of the pulse (controls speed).
                          # Smaller = faster. Too small = missed steps/stall.
+                         # 0.0003 = ~2x faster than the old 0.0006 (~0.16 s/mm).
+                         # If the motor buzzes/stalls instead of moving, raise
+                         # this back up (e.g. 0.0004 or 0.0006).
 
 STEP_UP_MM = 1.0         # how far SPACE moves each press
 
