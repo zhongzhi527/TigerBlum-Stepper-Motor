@@ -47,11 +47,26 @@ UP_IS_HIGH = True
 # ---------------------------------------------------------------------------
 # Timing
 # ---------------------------------------------------------------------------
-STEP_DELAY = 0.0003      # seconds for each half of the pulse (controls speed).
-                         # Smaller = faster. Too small = missed steps/stall.
-                         # 0.0003 = ~2x faster than the old 0.0006 (~0.16 s/mm).
-                         # If the motor buzzes/stalls instead of moving, raise
-                         # this back up (e.g. 0.0004 or 0.0006).
+# Speed is controlled by a per-pulse half-delay. The motor now ACCELERATES:
+# it starts slow (START_DELAY), ramps down to the fast cruise speed (MIN_DELAY),
+# then ramps back up to stop. Ramping lets it reach a much higher top speed
+# without stalling than a fixed delay could.
+#
+#   MIN_DELAY  = top/cruise speed. SMALLER = FASTER. This is the "top speed" dial.
+#   START_DELAY= how slow it starts (must be slow enough not to stall at t=0).
+#   ACCEL_STEPS= how many pulses it takes to ramp from START_DELAY to MIN_DELAY.
+#
+# To chase top speed: lower MIN_DELAY (e.g. 0.00012 -> 0.00008 -> 0.00006).
+# If the motor buzzes, grinds, or does not move, it is past its limit -> raise
+# MIN_DELAY back up. If it stalls right at the start, raise START_DELAY.
+MIN_DELAY = 0.00012      # cruise/top speed (was fixed 0.0003). ~4x faster.
+START_DELAY = 0.0006     # slow, safe starting speed
+ACCEL_STEPS = 120        # pulses spent ramping up (and again ramping down).
+                         # Kept short so even a 1 mm move (~267 pulses) reaches
+                         # cruise speed. Raise it if fast moves stall mid-ramp.
+
+# Legacy fixed delay, still used by calibrate.py's simple moves.
+STEP_DELAY = MIN_DELAY
 
 STEP_UP_MM = 1.0         # how far SPACE moves each press
 
