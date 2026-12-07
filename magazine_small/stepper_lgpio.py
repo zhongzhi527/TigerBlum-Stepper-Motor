@@ -58,18 +58,41 @@ class Stepper:
     def cancel(self):
         self._cancel.set()
 
+    def _delay_for(self, i, pulses, accel, start_d, min_d):
+        """Trapezoidal ramp: slow start -> fast cruise -> slow stop.
+
+        Returns the half-pulse delay for pulse index i (0-based) of a move of
+        `pulses` total. Linearly interpolates the delay over `accel` pulses at
+        each end. For very short moves it ramps as far as it can and back.
+        """
+        if accel <= 0 or start_d <= min_d:
+            return min_d
+        # distance (in pulses) from the nearer end of the move
+        from_end = min(i, pulses - 1 - i)
+        if from_end >= accel:
+            return min_d
+        # fraction 0..1 through the ramp (0 = just started, 1 = at cruise)
+        frac = from_end / accel
+        return start_d + (min_d - start_d) * frac
+
     def move_pulses(self, pulses, up):
         with self._lock:
             self._cancel.clear()
             self.set_direction(up)
             self.enable()
             sent = 0
-            d = config.STEP_DELAY
             pul_on = 1 if config.ACTIVE_HIGH else 0
             pul_off = 0 if config.ACTIVE_HIGH else 1
-            for _ in range(pulses):
+
+            # ramp parameters (fall back to a fixed delay if not configured)
+            min_d = getattr(config, "MIN_DELAY", config.STEP_DELAY)
+            start_d = getattr(config, "START_DELAY", min_d)
+            accel = getattr(config, "ACCEL_STEPS", 0)
+
+            for i in range(pulses):
                 if self._cancel.is_set():
                     break
+                d = self._delay_for(i, pulses, accel, start_d, min_d)
                 lgpio.gpio_write(self._h, config.PUL_PIN, pul_on)
                 time.sleep(d)
                 lgpio.gpio_write(self._h, config.PUL_PIN, pul_off)
